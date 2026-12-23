@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - name: macOS (universal)
-            os: macos-26-intel
+            os: macos-15-intel
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             build-args: --target universal-apple-darwin
             bundle-dir: target/universal-apple-darwin/release/bundle
@@ -37,6 +37,7 @@ jobs:
             build-args: ""
             bundle-dir: target/release/bundle
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
 
