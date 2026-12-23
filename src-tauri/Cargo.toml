@@ -1,0 +1,22 @@
+[package]
+name = "laminar"
+description = "Inspect, diff and rewrite Claude Code's Anthropic API traffic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+default-run = "laminar"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+laminar-cli = { path = "../crates/laminar-cli" }
+laminar-core = { path = "../crates/laminar-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

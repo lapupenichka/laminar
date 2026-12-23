@@ -1,0 +1,20 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "laminar",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 600,
+        "center": true,
+        "backgroundColor": "#0e0d1c",
+        "dragDropEnabled": false,
+        "browserAcceleratorKeys": false,
+        "decorations": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "build": {
+    "beforeBundleCommand": "node scripts/mac-cli.mjs"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "laminar",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 600,
+        "center": true,
+        "backgroundColor": "#0e0d1c",
+        "dragDropEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 15, "y": 19 }
+      }
+    ]
+  }
+}
