@@ -12,7 +12,6 @@ use laminar_core::engine::{Comparison, DryRun, ExportPart, SaveOutcome, Snapshot
 use laminar_core::presets;
 use laminar_core::types::{Detail, Flags, FlagsChange, LogLevel, Part, ProxyStatus};
 use laminar_core::{Engine, EngineOptions, Event, EventSink};
-use tauri::menu::{MenuItem, MenuItemKind};
 use tauri::plugin::{self, TauriPlugin};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Url, Wry};
 use tauri_plugin_dialog::DialogExt;
@@ -253,22 +252,6 @@ fn own_pages_only() -> TauriPlugin<Wry> {
         .build()
 }
 
-const QUIT: &str = "quit";
-
-fn quit_like_the_close_button(app: &AppHandle) -> tauri::Result<()> {
-    let Some(menu) = app.menu() else {
-        return Ok(());
-    };
-    if let Some(MenuItemKind::Submenu(own)) = menu.items()?.first()
-        && let Some(quit) = own.items()?.last()
-    {
-        own.remove(quit)?;
-        let name = format!("Quit {}", app.package_info().name);
-        own.append(&MenuItem::with_id(app, QUIT, name, true, Some("Cmd+Q"))?)?;
-    }
-    Ok(())
-}
-
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -287,13 +270,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .on_menu_event(|app, event| {
-            if event.id() == QUIT {
-                app.exit(0);
-            }
-        })
         .setup(|app| {
-            quit_like_the_close_button(app.handle())?;
             let opts = EngineOptions::from_env(app.package_info().version.to_string());
             let engine = Engine::new(opts, Arc::new(TauriSink(app.handle().clone())))?;
             app.manage(engine.clone());
