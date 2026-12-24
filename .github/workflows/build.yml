@@ -86,7 +86,6 @@ jobs:
             ${{ matrix.bundle-dir }}/dmg/*.dmg
             ${{ matrix.bundle-dir }}/dmg/*.app.zip
             ${{ matrix.bundle-dir }}/nsis/*.exe
-            ${{ matrix.bundle-dir }}/msi/*.msi
             ${{ matrix.bundle-dir }}/deb/*.deb
             ${{ matrix.bundle-dir }}/rpm/*.rpm
             ${{ matrix.bundle-dir }}/appimage/*.AppImage
