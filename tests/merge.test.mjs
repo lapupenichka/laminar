@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeDrafts, same } from "../src/lib/merge.ts";
+import { addPreset, mergeDrafts, same } from "../src/lib/merge.ts";
 
 const rule = (find, more = {}) => ({ enabled: true, name: find, scope: "AllText", is_regex: false, find, replace: "", ...more });
 const preset = (id, ...rules) => ({ id, name: `p${id}`, rules });
@@ -81,4 +81,20 @@ test("the default preset and the exceptions", () => {
   assert.equal(merge(base, { ...typed, default_preset: null }, { ...base, default_preset: 2 }).out.default_preset, null);
   const o = { enabled: true, match_kind: "Contains", value: "x", preset: 1 };
   assert.deepEqual(merge(base, typed, { ...base, overrides: [o] }).out.overrides, [o]);
+});
+
+test("a preset from a file is added once and leaves the others alone", () => {
+  const d = draft([preset(1, a)], { default_preset: 1 });
+  assert.deepEqual(addPreset(d, { id: 1, name: "p1", rules: [b] }), { id: 10, added: true });
+  assert.deepEqual(addPreset(d, { id: 5, name: "p1", rules: [b] }), { id: 11, added: true });
+  assert.deepEqual(d.presets, [preset(1, a), { id: 10, name: "p1 (2)", rules: [b] }, { id: 11, name: "p1 (3)", rules: [b] }]);
+  assert.deepEqual(addPreset(d, { id: 0, name: "p1", rules: [a] }), { id: 1, added: false });
+  assert.deepEqual([d.presets.length, d.next_id, d.default_preset], [3, 12, 1]);
+});
+
+test("the first preset of all becomes the default one", () => {
+  const d = draft([]);
+  addPreset(d, { id: 0, name: "", rules: [a] });
+  addPreset(d, { id: 0, name: "", rules: [b] });
+  assert.deepEqual([d.default_preset, d.presets.map((p) => p.name)], [10, ["", ""]]);
 });

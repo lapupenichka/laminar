@@ -1,9 +1,10 @@
 import clsx from "clsx";
-import { AlertTriangle, GitBranch, type LucideIcon, Plus, WandSparkles } from "lucide-react";
-import type { ReactNode } from "react";
-import { Badge, IconButton, PaneTitle } from "../../components/ui";
+import { AlertTriangle, GitBranch, type LucideIcon, Plus, Upload, WandSparkles } from "lucide-react";
+import { type ReactNode, useRef } from "react";
+import { Badge, Button, IconButton, PaneTitle } from "../../components/ui";
 import { useT } from "../../i18n";
 import { type Draft, type Selection, editDraft, newRule, useDraft } from "../../lib/draft";
+import { importPresets } from "../../lib/transfer";
 import type { RuleError } from "../../lib/types";
 
 function Item({
@@ -38,6 +39,29 @@ function Item({
   );
 }
 
+function ImportButton() {
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button size="xs" variant="ghost" icon={Upload} title={t("rules.importHint")} onClick={() => input.current!.click()}>
+        {t("rules.import")}
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        multiple
+        hidden
+        onChange={(e) => {
+          void importPresets([...e.target.files!], t);
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}
+
 export function PresetList({ draft, sel, errors }: { draft: Draft; sel: Selection; errors: RuleError[] }) {
   const t = useT();
   const pick = (sel: Selection) => useDraft.setState({ sel });
@@ -52,7 +76,15 @@ export function PresetList({ draft, sel, errors }: { draft: Draft; sel: Selectio
   };
   return (
     <section className="card p-1.5">
-      <PaneTitle className="py-1 pr-0.5 pl-2" right={<IconButton icon={Plus} label={t("rules.newPreset")} onClick={add} />}>
+      <PaneTitle
+        className="py-1 pr-0.5 pl-2"
+        right={
+          <>
+            <ImportButton />
+            <IconButton icon={Plus} label={t("rules.newPreset")} onClick={add} />
+          </>
+        }
+      >
         {t("rules.presets")}
       </PaneTitle>
       {draft.presets.length === 0 ? <div className="px-2.5 pt-1 pb-2.5 text-[12px] text-muted">{t("rules.noPresets")}</div> : null}

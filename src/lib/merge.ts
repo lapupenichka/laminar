@@ -41,6 +41,18 @@ function mergeList<T>(base: T[], ours: T[], theirs: T[]): T[] {
   return [...out, ...added];
 }
 
+export function addPreset(d: Draft, { name, rules }: Preset): { id: number; added: boolean } {
+  const there = d.presets.find((p) => p.name === name && same(p.rules, rules));
+  if (there) return { id: there.id, added: false };
+  const taken = new Set(d.presets.map((p) => p.name));
+  let free = name;
+  for (let n = 2; name && taken.has(free); n++) free = `${name} (${n})`;
+  const id = d.next_id++;
+  d.presets.push({ id, name: free, rules });
+  d.default_preset ??= id;
+  return { id, added: true };
+}
+
 export function mergeDrafts(base: Draft, ours: Draft, theirs: Draft, moved: Map<number, number>): Draft {
   if (same(base, ours)) return theirs;
   if (same(base, theirs)) return ours;

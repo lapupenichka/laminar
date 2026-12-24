@@ -142,6 +142,7 @@ impl Default for RewriteRule {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Preset {
+    #[serde(default)]
     pub id: u64,
     #[serde(default)]
     pub name: String,
@@ -255,6 +256,10 @@ impl Config {
     pub fn normalize(&mut self) {
         let max_existing = self.presets.iter().map(|p| p.id).max().unwrap_or(0);
         self.next_id = self.next_id.max(max_existing + 1).max(1);
+        for p in self.presets.iter_mut().filter(|p| p.id == NO_PRESET) {
+            p.id = self.next_id;
+            self.next_id += 1;
+        }
         if let Some(d) = self.default_preset
             && self.preset(d).is_none()
         {
@@ -296,7 +301,7 @@ pub enum ReadError {
     Io(std::io::Error),
 }
 
-fn parse<T: DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
+pub(crate) fn parse<T: DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
     serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
 }
 
@@ -518,6 +523,15 @@ mod tests {
         assert_eq!(cfg.default_preset, None);
         assert_eq!(cfg.overrides[0].preset, NO_PRESET);
         assert_eq!(cfg.next_id, 6);
+    }
+
+    #[test]
+    fn presets_written_by_hand_get_numbers() {
+        let text = r#"{"presets": [{"name": "a"}, {"id": 4, "name": "b"}, {"name": "c"}]}"#;
+        let mut cfg: Config = serde_json::from_str(text).unwrap();
+        cfg.normalize();
+        let ids: Vec<u64> = cfg.presets.iter().map(|p| p.id).collect();
+        assert_eq!((ids, cfg.next_id), (vec![5, 4, 6], 7));
     }
 
     #[test]

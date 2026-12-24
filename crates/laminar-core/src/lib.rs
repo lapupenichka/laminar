@@ -9,6 +9,7 @@ pub mod engine;
 mod event;
 mod message;
 pub mod paths;
+pub mod presets;
 pub mod prompts;
 mod proxy;
 mod redact;

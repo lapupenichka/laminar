@@ -4,11 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use laminar_core::agents::{self, Agent, AgentsView, Homes};
-use laminar_core::config::Config;
+use laminar_core::config::{Config, Preset};
 use laminar_core::control::{self, Control};
 use laminar_core::diff::DiffOptions;
 use laminar_core::edit::{EditOutcome, EditRequest, PromptsView};
 use laminar_core::engine::{Comparison, DryRun, ExportPart, SaveOutcome, Snapshot};
+use laminar_core::presets;
 use laminar_core::types::{Detail, Flags, FlagsChange, LogLevel, Part, ProxyStatus};
 use laminar_core::{Engine, EngineOptions, Event, EventSink};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
@@ -111,6 +112,19 @@ async fn dismiss_notices(engine: Eng<'_>) -> Result<(), String> {
     Ok(())
 }
 
+fn save_dialog(app: &AppHandle, name: String) -> Result<Option<PathBuf>, String> {
+    let mut dialog = app
+        .dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .set_file_name(name);
+    if let Some(w) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&w);
+    }
+    let picked = dialog.blocking_save_file().map(|p| p.into_path());
+    picked.transpose().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn export(
     app: AppHandle,
@@ -126,22 +140,35 @@ async fn export(
             ExportPart::Response => "response",
             ExportPart::Bundle => "exchange",
         };
-        let mut dialog = app
-            .dialog()
-            .file()
-            .add_filter("JSON", &["json"])
-            .set_file_name(format!("laminar-{id}-{suffix}.json"));
-        if let Some(w) = app.get_webview_window("main") {
-            dialog = dialog.set_parent(&w);
-        }
-        let Some(picked) = dialog.blocking_save_file() else {
+        let Some(path) = save_dialog(&app, format!("laminar-{id}-{suffix}.json"))? else {
             return Ok(None);
         };
-        let path = picked.into_path().map_err(|e| e.to_string())?;
         e.export(id, part, &path)?;
         Ok(Some(path.display().to_string()))
     })
     .await?
+}
+
+#[tauri::command]
+async fn export_preset(app: AppHandle, preset: Preset) -> Result<Option<String>, String> {
+    blocking(move || {
+        let Some(path) = save_dialog(&app, presets::file_name(&preset))? else {
+            return Ok(None);
+        };
+        presets::save(&preset, &path)?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn personal_in(preset: Preset) -> Result<Vec<String>, String> {
+    blocking(move || presets::personal_in(&preset)).await
+}
+
+#[tauri::command]
+async fn read_presets(text: String) -> Result<Vec<Preset>, String> {
+    blocking(move || presets::read(&text)).await?
 }
 
 #[tauri::command]
@@ -244,6 +271,9 @@ fn main() {
             dry_run,
             dismiss_notices,
             export,
+            export_preset,
+            personal_in,
+            read_presets,
             reveal_config,
             get_agents,
             set_skill,

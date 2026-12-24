@@ -1,14 +1,13 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Subcommand, ValueEnum};
 use laminar_core::config::{
-    Action, Config, MatchKind, Override, Preset, RewriteRule, RuleError, Scope, Source, Target,
-    Unit,
+    Action, Config, MatchKind, Preset, RewriteRule, RuleError, Scope, Source, Target, Unit,
 };
 use laminar_core::control::TestCall;
 use laminar_core::diff::DiffOptions;
+use laminar_core::presets::{self, RulesFile};
 use laminar_core::rewrite::CompiledConfig;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::backend::{self, Live};
@@ -85,22 +84,22 @@ pub(crate) enum RulesCommand {
         #[arg(long, help = "Show all of the difference")]
         full: bool,
     },
-    #[command(about = "Print all presets and overrides as JSON")]
+    #[command(about = "Print all presets and overrides as JSON, or one preset")]
     Export {
+        #[arg(long, help = "Name or number of the only preset to export")]
+        preset: Option<String>,
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },
-    #[command(about = "Replace all presets and overrides with those in a JSON file (- for stdin)")]
-    Import { file: PathBuf },
-}
-
-#[derive(Serialize, Deserialize)]
-struct Exported {
-    presets: Vec<Preset>,
-    #[serde(default)]
-    default_preset: Option<u64>,
-    #[serde(default)]
-    overrides: Vec<Override>,
+    #[command(about = "Add the presets of a JSON file (- for stdin) to those that are there")]
+    Import {
+        file: PathBuf,
+        #[arg(
+            long,
+            help = "Put the presets and overrides of the file in place of all that are there"
+        )]
+        replace: bool,
+    },
 }
 
 fn error<T>(message: impl Into<String>) -> Result<T, Fail> {
@@ -256,14 +255,6 @@ fn list(config: &Config) -> String {
     out
 }
 
-fn exported(config: &Config) -> Exported {
-    Exported {
-        presets: config.presets.clone(),
-        default_preset: config.default_preset,
-        overrides: config.overrides.clone(),
-    }
-}
-
 fn hint_if_off(config: &Config) -> &'static str {
     if config.rewrite {
         ""
@@ -279,7 +270,7 @@ async fn changed(
     let (what, config) = backend::change(world, f).await?;
     Ok(Reply {
         text: format!("{}.\n{}", sentence(&what), hint_if_off(&config)),
-        json: json!({ "done": what, "rewrite": config.rewrite, "rules": exported(&config) }),
+        json: json!({ "done": what, "rewrite": config.rewrite, "rules": RulesFile::of(&config) }),
     })
 }
 
@@ -288,7 +279,7 @@ pub(crate) async fn run(world: &World, command: Option<RulesCommand>) -> Result<
         let config = backend::config(world).await?;
         return Ok(Reply {
             text: list(&config),
-            json: json!({ "rewrite": config.rewrite, "rules": exported(&config) }),
+            json: json!({ "rewrite": config.rewrite, "rules": RulesFile::of(&config) }),
         });
     };
     match command {
@@ -336,36 +327,72 @@ pub(crate) async fn run(world: &World, command: Option<RulesCommand>) -> Result<
             .await
         }
         RulesCommand::Test { id, full } => test(world, id, full).await,
-        RulesCommand::Export { out } => {
-            let rules = exported(&backend::config(world).await?);
-            let text =
-                serde_json::to_string_pretty(&rules).map_err(|e| Fail::Error(e.to_string()))?;
-            match out {
-                Some(file) => write_out(&file, &text),
-                None => Ok(Reply {
-                    text: format!("{text}\n"),
-                    json: json!(rules),
-                }),
-            }
+        RulesCommand::Export { preset, out } => {
+            let config = backend::config(world).await?;
+            export(&config, preset.as_deref(), out.as_deref())
         }
-        RulesCommand::Import { file } => {
+        RulesCommand::Import { file, replace } => {
             let text = read_text(&file)?;
-            let new: Exported = serde_json::from_str(&text)
-                .map_err(|e| Fail::Error(format!("this is not what `rules export` writes: {e}")))?;
-            changed(world, |config| {
-                config.presets = new.presets.clone();
-                config.default_preset = new.default_preset;
-                config.overrides = new.overrides.clone();
-                config.normalize();
-                check(config, |_| true)?;
-                Ok(format!(
-                    "imported {}",
-                    plural(config.presets.len(), "preset", "presets")
-                ))
-            })
-            .await
+            let not_ours = |e| Fail::Error(format!("this is not what `rules export` writes: {e}"));
+            if replace {
+                let new = RulesFile::read(&text).map_err(not_ours)?;
+                return changed(world, |config| replace_all(config, &new)).await;
+            }
+            let new = presets::read(&text).map_err(not_ours)?;
+            let mut reply = changed(world, |config| add_all(config, &new)).await?;
+            reply
+                .text
+                .push_str("To apply a preset to all chats: laminar-cli rules use NUMBER\n");
+            Ok(reply)
         }
     }
+}
+
+fn export(config: &Config, preset: Option<&str>, out: Option<&Path>) -> Result<Reply, Fail> {
+    let one = match preset {
+        Some(name) => config.preset(preset_named(config, name)?),
+        None => None,
+    };
+    let json = one.map_or_else(|| json!(RulesFile::of(config)), presets::file_with);
+    let text = format!("{json:#}\n");
+    let Some(out) = out else {
+        return Ok(Reply { text, json });
+    };
+    let mut reply = write_out(out, &text)?;
+    let personal = one.map(presets::personal_in).unwrap_or_default();
+    if !personal.is_empty() {
+        let found = personal.join(", ");
+        reply
+            .text
+            .push_str(&format!("Personal data in the file: {found}\n"));
+        reply.json["personal"] = json!(personal);
+    }
+    Ok(reply)
+}
+
+fn replace_all(config: &mut Config, new: &RulesFile) -> Result<String, Fail> {
+    config.presets = new.presets.clone();
+    config.default_preset = new.default_preset;
+    config.overrides = new.overrides.clone();
+    config.normalize();
+    check(config, |_| true)?;
+    Ok(format!(
+        "replaced all presets and overrides; presets now: {}",
+        config.presets.len()
+    ))
+}
+
+fn add_all(config: &mut Config, new: &[Preset]) -> Result<String, Fail> {
+    let mut done = Vec::new();
+    for p in new {
+        let (id, added) = presets::add(config, p);
+        check(config, |e| e.preset_id == id)?;
+        let name = &config.preset(id).expect("added above").name;
+        let what = if added { "added" } else { "already there:" };
+        let count = plural(p.rules.len(), "rule", "rules");
+        done.push(format!("{what} preset {id} \"{name}\" with {count}"));
+    }
+    Ok(done.join(", "))
 }
 
 fn add(config: &mut Config, preset: Option<&str>, rule: &RewriteRule) -> Result<String, Fail> {

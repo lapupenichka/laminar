@@ -538,10 +538,63 @@ async fn rules() {
     let config = rig.engine.config();
     assert_eq!(config.presets[0].rules.len(), 1);
     assert_eq!(config.default_preset, None);
-    rig.ok(&["rules", "import", &file]).await;
+    rig.ok(&["rules", "import", &file, "--replace"]).await;
     let config = rig.engine.config();
+    assert_eq!(config.presets.len(), 1);
     assert_eq!(config.presets[0].rules.len(), 2);
     assert_eq!(config.default_preset, Some(1));
+}
+
+#[tokio::test]
+async fn presets_go_from_one_laminar_to_another() {
+    let (mine, theirs) = (rig().await, rig().await);
+    mine.ok(&["rules", "add", "--find", "a", "--replace", "/home/jo/x"])
+        .await;
+    theirs.ok(&["rules", "add", "--find", "b"]).await;
+    let own = theirs.engine.config();
+
+    let file = theirs.file("preset.json");
+    let said = mine
+        .ok(&["rules", "export", "--preset", "my edits", "--out", &file])
+        .await;
+    assert!(
+        said.ends_with("Personal data in the file: /home/jo\n"),
+        "{said}"
+    );
+    let printed = mine.ok(&["rules", "export", "--preset", "1"]).await;
+    assert_eq!(printed, std::fs::read_to_string(&file).unwrap());
+    assert!(!printed.contains("overrides"), "{printed}");
+
+    let said = theirs.ok(&["rules", "import", &file]).await;
+    assert!(
+        said.starts_with("Added preset 2 \"My edits (2)\" with 1 rule."),
+        "{said}"
+    );
+    let config = theirs.engine.config();
+    assert_eq!(config.presets[0], own.presets[0]);
+    assert_eq!(
+        config.presets[1].rules,
+        mine.engine.config().presets[0].rules
+    );
+    assert_eq!(config.default_preset, own.default_preset);
+
+    let said = mine.ok(&["rules", "import", &file]).await;
+    assert!(said.starts_with("Already there: preset 1"), "{said}");
+    assert_eq!(mine.engine.config().presets.len(), 1);
+
+    for (text, reason) in [
+        ("{\"presets\": []}", "no presets"),
+        ("{\"model\": \"x\"}", "missing field `presets`"),
+        (
+            "{\"presets\": [{\"name\": \"p\", \"rules\": [{\"is_regex\": true, \"find\": \"(\"}]}]}",
+            "cannot be used",
+        ),
+    ] {
+        std::fs::write(&file, text).unwrap();
+        let said = mine.fails(&["rules", "import", &file]).await;
+        assert!(said.contains(reason), "{said}");
+    }
+    assert_eq!(mine.engine.config().presets.len(), 1);
 }
 
 #[tokio::test]

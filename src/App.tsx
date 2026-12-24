@@ -1,5 +1,6 @@
 import { AlertTriangle, Info, RotateCw, X } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
+import { FileDrop } from "./components/FileDrop";
 import { NavRail, NAV } from "./components/NavRail";
 import { ConfirmHost, Toasts } from "./components/Overlays";
 import { StatusBar } from "./components/StatusBar";
@@ -120,6 +121,7 @@ export function App() {
       <StatusBar />
       <Toasts />
       <ConfirmHost />
+      {phase === "ready" ? <FileDrop /> : null}
     </div>
   );
 }

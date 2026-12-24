@@ -2,6 +2,8 @@ import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n";
+import { useRulesDirty } from "../lib/draft";
+import { useApp } from "../lib/store";
 import { type ConfirmRequest, answer, dismissToast, useConfirm, useToasts } from "../lib/toast";
 import { Button } from "./ui";
 
@@ -14,8 +16,10 @@ const KINDS = {
 export function Toasts() {
   const t = useT();
   const toasts = useToasts((s) => s.toasts);
+  const onRules = useApp((s) => s.view === "rules");
+  const aboveSaveBar = useRulesDirty() && onRules;
   return (
-    <div className="pointer-events-none fixed right-4 bottom-9 z-[60] flex w-[360px] flex-col items-end gap-2">
+    <div className={clsx("pointer-events-none fixed right-4 z-[60] flex w-[360px] flex-col items-end gap-2", aboveSaveBar ? "bottom-24" : "bottom-9")}>
       {toasts.map(({ id, kind, text }) => {
         const { icon: Icon, color } = KINDS[kind];
         return (
@@ -64,7 +68,7 @@ function Confirm({ title, body, confirm, danger }: ConfirmRequest) {
     >
       <div className="p-5">
         <div className="text-[14px] font-semibold">{title}</div>
-        {body ? <div className="mt-1.5 text-muted">{body}</div> : null}
+        {body ? <div className="mt-1.5 break-words text-muted">{body}</div> : null}
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" size="md" onClick={() => answer(false)}>
             {t("common.cancel")}

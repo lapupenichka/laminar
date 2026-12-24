@@ -1,8 +1,9 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Download, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Switch } from "../../components/ui";
 import { useT } from "../../i18n";
 import { editDraft, editPreset, newRule, useDraft } from "../../lib/draft";
 import { ask } from "../../lib/toast";
+import { exportPreset } from "../../lib/transfer";
 import type { Preset, RuleError } from "../../lib/types";
 import { Nothing } from "./Nothing";
 import { RuleCard } from "./RuleCard";
@@ -39,6 +40,9 @@ export function PresetEditor({ preset, isDefault, errors }: { preset: Preset; is
           <Switch checked={isDefault} onChange={(on) => editDraft((d) => void (d.default_preset = on ? id : null))} />
           {t("rules.useByDefault")}
         </label>
+        <Button variant="ghost" icon={Download} title={t("rules.exportHint")} onClick={() => void exportPreset(preset, t)}>
+          {t("rules.export")}
+        </Button>
         <IconButton icon={Trash2} label={t("rules.deletePreset")} tone="danger" onClick={remove} />
       </div>
       <p className="px-1.5 text-[12px] text-muted">{isDefault ? t("rules.defaultHint") : t("rules.notDefaultHint")}</p>
