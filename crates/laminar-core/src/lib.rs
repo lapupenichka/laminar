@@ -16,7 +16,7 @@ mod redact;
 pub mod rewrite;
 mod sse;
 mod store;
-mod text;
+pub mod text;
 pub mod types;
 
 pub use engine::{Engine, EngineOptions};

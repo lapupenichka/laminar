@@ -12,7 +12,8 @@ use laminar_core::engine::{Comparison, DryRun, ExportPart, SaveOutcome, Snapshot
 use laminar_core::presets;
 use laminar_core::types::{Detail, Flags, FlagsChange, LogLevel, Part, ProxyStatus};
 use laminar_core::{Engine, EngineOptions, Event, EventSink};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::plugin::{self, TauriPlugin};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Url, Wry};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_window_state::StateFlags;
 
@@ -172,6 +173,11 @@ async fn read_presets(text: String) -> Result<Vec<Preset>, String> {
 }
 
 #[tauri::command]
+async fn read_preset_file(path: PathBuf) -> Result<Vec<Preset>, String> {
+    blocking(move || presets::open(&path)).await?
+}
+
+#[tauri::command]
 async fn reveal_config(engine: Eng<'_>) -> Result<(), String> {
     let e = engine.inner().clone();
     blocking(move || {
@@ -231,6 +237,21 @@ async fn welcome_agents(app: AppHandle, engine: Arc<Engine>) {
     .await;
 }
 
+fn is_own_page(url: &Url, dev: Option<&Url>) -> bool {
+    url.scheme() == "tauri"
+        || url.host_str() == Some("tauri.localhost")
+        || dev.is_some_and(|dev| dev.origin() == url.origin())
+}
+
+fn own_pages_only() -> TauriPlugin<Wry> {
+    plugin::Builder::new("own-pages-only")
+        .on_navigation(|webview, url| {
+            let dev = webview.config().build.dev_url.as_ref();
+            is_own_page(url, dev.filter(|_| tauri::is_dev()))
+        })
+        .build()
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -245,6 +266,7 @@ fn main() {
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
+        .plugin(own_pages_only())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -274,6 +296,7 @@ fn main() {
             export_preset,
             personal_in,
             read_presets,
+            read_preset_file,
             reveal_config,
             get_agents,
             set_skill,
@@ -288,4 +311,27 @@ fn main() {
                 door.close();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_opens_only_its_own_pages() {
+        let url = |s: &str| Url::parse(s).unwrap();
+        let dev = url("http://localhost:5173");
+        for own in ["tauri://localhost", "http://tauri.localhost/index.html"] {
+            assert!(is_own_page(&url(own), None), "{own}");
+        }
+        assert!(is_own_page(&url("http://localhost:5173/"), Some(&dev)));
+        assert!(!is_own_page(&url("http://localhost:5173/"), None));
+        for other in [
+            "file:///home/jo/preset.json",
+            "https://example.com/tauri.localhost",
+            "http://localhost:8080/",
+        ] {
+            assert!(!is_own_page(&url(other), Some(&dev)), "{other}");
+        }
+    }
 }

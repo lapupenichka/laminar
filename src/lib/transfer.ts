@@ -10,18 +10,23 @@ import type { Preset } from "./types";
 
 const MAX_BYTES = 16 * 1024 * 1024;
 
-async function presetsIn(file: File): Promise<Preset[]> {
+type Dropped = File | string;
+
+const nameOf = (file: Dropped) => (typeof file === "string" ? file.split("/").at(-1)! : file.name);
+
+async function presetsIn(file: Dropped): Promise<Preset[]> {
+  if (typeof file === "string") return api.readPresetFile(file);
   if (file.size > MAX_BYTES) throw new Error(fmtBytes(file.size));
   return api.readPresets(decode(await file.arrayBuffer()));
 }
 
-export async function importPresets(files: File[], t: T) {
+export async function importPresets(files: Dropped[], t: T) {
   const presets: Preset[] = [];
   for (const file of files) {
     try {
       presets.push(...(await presetsIn(file)));
     } catch (e) {
-      toast(t("rules.importFailed", { file: file.name, error: errorText(e) }), "error");
+      toast(t("rules.importFailed", { file: nameOf(file), error: errorText(e) }), "error");
     }
   }
   if (!presets.length) return;

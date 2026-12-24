@@ -1,3 +1,4 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n";
@@ -21,10 +22,17 @@ export function FileDrop() {
       setOver(false);
       void importPresets([...data.files], t);
     });
+    const listening = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === "over") return;
+      const files = payload.type === "leave" ? [] : payload.paths.filter((path) => path.startsWith("/"));
+      setOver(payload.type === "enter" && files.length > 0);
+      if (payload.type === "drop" && files.length > 0) void importPresets(files, t);
+    });
     window.addEventListener("dragenter", onOver);
     window.addEventListener("dragover", onOver);
     window.addEventListener("drop", onDrop);
     return () => {
+      void listening.then((stop) => stop());
       window.removeEventListener("dragenter", onOver);
       window.removeEventListener("dragover", onOver);
       window.removeEventListener("drop", onDrop);

@@ -45,6 +45,7 @@ export const api = {
   exportPreset: (preset: Preset) => invoke<string | null>("export_preset", { preset }),
   personalIn: (preset: Preset) => invoke<string[]>("personal_in", { preset }),
   readPresets: (text: string) => invoke<Preset[]>("read_presets", { text }),
+  readPresetFile: (path: string) => invoke<Preset[]>("read_preset_file", { path }),
   revealConfig: () => invoke<void>("reveal_config"),
   agents: () => invoke<AgentsInfo>("get_agents"),
   setSkill: (agent: Agent, installed: boolean) => invoke<AgentsInfo>("set_skill", { agent, installed }),

@@ -1,3 +1,5 @@
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -7,7 +9,9 @@ use serde_json::{Value, json};
 
 use crate::config::{self, Config, Override, Preset};
 use crate::redact;
-use crate::text::clip;
+use crate::text::{clip, decode};
+
+const MAX_BYTES: u64 = 16 << 20;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RulesFile {
@@ -38,6 +42,17 @@ pub fn read(text: &str) -> Result<Vec<Preset>, String> {
         return Err("there are no presets in it".to_string());
     }
     Ok(presets)
+}
+
+pub fn open(path: &Path) -> Result<Vec<Preset>, String> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|f| f.take(MAX_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("it is larger than 16 MB".to_string());
+    }
+    read(&decode(&bytes).ok_or("it is not UTF-8 text")?)
 }
 
 pub fn file_with(preset: &Preset) -> Value {
@@ -187,6 +202,24 @@ mod tests {
             let said = read(text).unwrap_err();
             assert!(said.contains(reason), "{text}: {said}");
         }
+    }
+
+    #[test]
+    fn files_are_opened_with_care() {
+        let dir = std::env::temp_dir().join(format!("laminar-presets-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("preset.json");
+        let p = preset("p", "a");
+        save(&p, &file).unwrap();
+        assert_eq!(open(&file).unwrap()[0].rules, p.rules);
+        std::fs::write(&file, b"\x89PNG").unwrap();
+        assert_eq!(open(&file).unwrap_err(), "it is not UTF-8 text");
+        File::create(&file).unwrap().set_len(MAX_BYTES + 1).unwrap();
+        assert_eq!(open(&file).unwrap_err(), "it is larger than 16 MB");
+        for unreadable in [dir.clone(), dir.join("missing.json")] {
+            assert!(open(&unreadable).is_err());
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

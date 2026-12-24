@@ -83,7 +83,8 @@ changes of the interface on screen, in both themes and both languages.
 - `laminar-cli` never asks questions, prints plain text or `--json`, cuts long answers and says how
   to get the rest, and its errors say what to do next.
 - laminar runs on Windows, macOS and Linux. Paths, shells and window controls differ; look for
-  `cfg!` and `platform.ts`.
+  `cfg!` and `platform.ts`. Dropped files come from the page's own events on Windows and macOS and
+  from Tauri's on Linux (`dragDropEnabled`), where the page isn't told about files.
 - No comments in the code, doc comments included: names and tests have to say it. The help texts of
   `laminar-cli` are in attributes (`about = "…"`, `help = "…"`). No dead code.
 

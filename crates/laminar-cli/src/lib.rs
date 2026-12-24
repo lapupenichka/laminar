@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Parser, Subcommand};
 use laminar_core::agents::{self, Homes};
 use laminar_core::paths;
+use laminar_core::text::decode;
 use serde_json::{Value, json};
 
 use crate::parts::Address;
@@ -264,22 +265,6 @@ pub(crate) fn read_text(file: &Path) -> Result<String, Fail> {
     })
 }
 
-fn decode(bytes: &[u8]) -> Option<String> {
-    let utf16 = |rest: &[u8], read: fn([u8; 2]) -> u16| {
-        let (pairs, left) = rest.as_chunks::<2>();
-        let units: Vec<u16> = pairs.iter().map(|p| read(*p)).collect();
-        left.is_empty()
-            .then(|| String::from_utf16(&units).ok())
-            .flatten()
-    };
-    match bytes {
-        [0xff, 0xfe, rest @ ..] => utf16(rest, u16::from_le_bytes),
-        [0xfe, 0xff, rest @ ..] => utf16(rest, u16::from_be_bytes),
-        [0xef, 0xbb, 0xbf, rest @ ..] => String::from_utf8(rest.to_vec()).ok(),
-        _ => String::from_utf8(bytes.to_vec()).ok(),
-    }
-}
-
 pub async fn run<I>(args: I, mut world: World) -> Output
 where
     I: IntoIterator,
@@ -380,22 +365,6 @@ mod tests {
     #[test]
     fn the_command_line_is_well_formed() {
         Cli::command().debug_assert();
-    }
-
-    #[test]
-    fn files_from_windows_shells_can_be_read() {
-        let le: Vec<u8> = "a\u{416}"
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect();
-        assert_eq!(
-            decode(&[&[0xff, 0xfe][..], &le].concat()).as_deref(),
-            Some("aЖ")
-        );
-        assert_eq!(decode(b"\xef\xbb\xbfab").as_deref(), Some("ab"));
-        assert_eq!(decode("Ж".as_bytes()).as_deref(), Some("Ж"));
-        assert_eq!(decode(b"\xc6"), None, "cp1251 must not turn into garbage");
-        assert_eq!(decode(b"\xff\xfea"), None);
     }
 
     #[test]
