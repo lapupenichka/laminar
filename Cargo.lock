@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "laminar"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laminar-cli",
  "laminar-core",
@@ -2103,7 +2103,7 @@ dependencies = [
 
 [[package]]
 name = "laminar-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "clap",
@@ -2116,7 +2116,7 @@ dependencies = [
 
 [[package]]
 name = "laminar-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "bytes",
